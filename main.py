@@ -1,16 +1,15 @@
 import logging
-import subprocess
-import threading
 
 from core.logging import configure_logging, debug_mode
-from getters.temperature import get_temp_history
-from getters.clock import get_clock_history
+from testers.cpu_thermal import start_test as cpu_thermal_tester
 
 configure_logging()
 main_logger = logging.getLogger("MAIN")
 
 #flags
-debug_mode = False
-if debug_mode: debug_mode()
+debug_mode_flag = False
+if debug_mode_flag: 
+    main_logger.info("DEBUG mode flag is active")
+    debug_mode()
 
-get_clock_history(times=10)
+cpu_thermal_tester()
