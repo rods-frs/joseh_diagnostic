@@ -1,0 +1,495 @@
+diff --git a/core/logging.py b/core/logging.py
+index 4e0357b..1bbf8b6 100644
+--- a/core/logging.py
++++ b/core/logging.py
+@@ -3,9 +3,9 @@ import logging
+ def configure_logging():
+     global main_logger, temp_logger, clock_logger, th_tester_logger
+ 
+-    universal_tormatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s",datefmt="%Y-%m-%d %H:%M:%S")
++    universal_formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s",datefmt="%Y-%m-%d %H:%M:%S")
+     universal_handler = logging.StreamHandler()
+-    universal_handler.setFormatter(universal_tormatter)
++    universal_handler.setFormatter(universal_formatter)
+ 
+     main_logger = logging.getLogger("MAIN")
+     main_logger.setLevel(logging.INFO)
+@@ -26,7 +26,13 @@ def configure_logging():
+     clock_logger.addHandler(universal_handler)
+     clock_logger.propagate = False
+ 
+-    th_tester_logger = logging.getLogger("TH")
++    th_screen_logger = logging.getLogger("thScreen")
++    th_screen_logger.setLevel(logging.INFO)
++    th_screen_logger.addHandler(logging.FileHandler("core/logs/thscreen.log"))
++    th_screen_logger.addHandler(universal_handler)
++    th_screen_logger.propagate = False
++
++    th_tester_logger = logging.getLogger("thTester")
+     th_tester_logger.setLevel(logging.INFO)
+     th_tester_logger.addHandler(logging.FileHandler("core/logs/thtester.log"))
+     th_tester_logger.addHandler(universal_handler)
+diff --git a/getters/__init__.py b/getters/__init__.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/getters/clock.py b/getters/clock.py
+deleted file mode 100644
+index c779ba4..0000000
+--- a/getters/clock.py
++++ /dev/null
+@@ -1,21 +0,0 @@
+-import psutil
+-from time import sleep
+-import logging
+-
+-clock_logger = logging.getLogger("CLOCK")
+-
+-def get_current_clock():
+-    clock = psutil.cpu_freq().current
+-    clock = clock / 1000
+-    return clock
+-
+-def get_clock_history(times=20):
+-    clock_logger.debug(f"Starting creation of clock history for {times} seconds with interval of 1 second(s) between values")
+-    clock_history = []
+-    for _ in range(times):
+-        current_clock = get_current_clock()
+-        clock_logger.debug(f"Current clock: {current_clock:.2f}Ghz")
+-        clock_history.append(current_clock)
+-        sleep(1)
+-    clock_logger.debug("Time's out. Returning clock history")
+-    return clock_history
+\ No newline at end of file
+diff --git a/getters/temperature.py b/getters/temperature.py
+deleted file mode 100644
+index 718ad16..0000000
+--- a/getters/temperature.py
++++ /dev/null
+@@ -1,22 +0,0 @@
+-import psutil
+-import logging
+-from time import sleep
+-
+-temp_logger = logging.getLogger("TEMP")
+-
+-def get_current_temp():
+-    current_temp = psutil.sensors_temperatures()
+-    current_temp = current_temp["k10temp"][0].current
+-    current_temp = current_temp
+-    return current_temp
+-
+-def get_temp_history(times=20):
+-    temp_logger.debug(f"Starting creation of temperature history for {times} seconds with interval of 1 second(s) between values")
+-    temp_history = []
+-    for _ in range(times):
+-        current_temp = get_current_temp()
+-        temp_logger.debug(f"Current temp: {current_temp:.2f}C")
+-        temp_history.append(current_temp)
+-        sleep(1)
+-    temp_logger.debug("Time's out. Returning temperature history")
+-    return temp_history
+diff --git a/main.py b/main.py
+index f9a8e25..6b3bf03 100644
+--- a/main.py
++++ b/main.py
+@@ -1,15 +1,14 @@
+ import logging
+-
+ from core.logging import configure_logging, debug_mode
+-from testers.cpu_thermal import start_test as cpu_thermal_tester
++from mainApp import JosehApp
+ 
+ configure_logging()
+ main_logger = logging.getLogger("MAIN")
+ 
+ #flags
+-debug_mode_flag = False
++debug_mode_flag = True
+ if debug_mode_flag: 
+     main_logger.info("DEBUG mode flag is active")
+     debug_mode()
+ 
+-cpu_thermal_tester()
++JosehApp().run()
+diff --git a/program_diagram.dia b/program_diagram.dia
+deleted file mode 100644
+index 7ceca3f..0000000
+Binary files a/program_diagram.dia and /dev/null differ
+diff --git a/test.py b/test.py
+deleted file mode 100644
+index 17685a7..0000000
+--- a/test.py
++++ /dev/null
+@@ -1,42 +0,0 @@
+-import threading
+-import time
+-import psutil
+-import subprocess
+-
+-temp_history = []
+-clock_history = []
+-stop_event = threading.Event()
+-
+-def testing_data_task():
+-    while not stop_event.is_set():
+-        global temp_history
+-        current_temp = psutil.sensors_temperatures()
+-        current_temp = current_temp["k10temp"][0].current
+-        temp_history.append(current_temp)
+-
+-        global clock_history
+-        clock = psutil.cpu_freq().current
+-        clock = clock / 1000
+-        clock_history.append(clock)
+-
+-        time.sleep(1)
+-
+-def stress_task():
+-    subprocess.run(["stress-ng", "--cpu", "4", "--timeout", "20s"])
+-
+-# start background thread
+-t = threading.Thread(target=testing_data_task, daemon=True)
+-t.start()
+-
+-# run main blocking task
+-stress_task()
+-
+-# stop background thread and wait
+-stop_event.set()
+-t.join()
+-
+-idx = 0
+-
+-temp_average = sum(temp_history) / len(temp_history)
+-clock_average = sum(clock_history) / len(clock_history)
+-print(f"Average temperature: {temp_average:.2f}C | Average clock: {clock_average:.2f}GhZ")
+\ No newline at end of file
+diff --git a/test2.py b/test2.py
+deleted file mode 100644
+index 7d96545..0000000
+--- a/test2.py
++++ /dev/null
+@@ -1,57 +0,0 @@
+-from textual.app import App, ComposeResult
+-from textual.widgets import Input, ProgressBar, Button, Label
+-from textual import on
+-from getters.temperature import get_current_temp
+-import subprocess
+-import threading
+-from queue import Queue
+-
+-class MyApp(App):
+-
+-    def compose(self) -> ComposeResult:
+-        yield Label("Current status: Not running", id="status")
+-        yield Input(placeholder="Benchmark time: ", id="bench_time")
+-        yield Button("Click here to start the benchmark", id="start_bnt")
+-        yield ProgressBar(total=100, id="bar")
+-        yield Label("...", id="output")
+-        yield Button("Stop benchmark", id="stop_bnt", disabled=True)
+-
+-    def on_input_submitted(self, event: Input.Submitted):
+-        if event.input.id == "bench_time":
+-            self.stress_time = int(event.value)
+-            
+-
+-    @on(Button.Pressed, "#start_bnt")
+-    def abla(self):
+-        self.query_one("#status", Label).update("RUNNING")
+-        self.start_bnt = self.query_one("#start_bnt", Button)
+-        self.start_bnt.disabled = True
+-        self.stop_bnt = self.query_one("#stop_bnt", Button)
+-        self.stop_bnt.disabled = False
+-        self.bench_time_input = self.query_one("#bench_time", Input)
+-        self.bench_time_input.disabled = True
+-        self.completion_percentage = self.stress_time / 100
+-        self.completion = 0
+-        self.timer = self.set_interval(1, self.tick)
+-        self.times_ran = 0
+-        self.stress_process = threading.Thread(target=self.stress_task, daemon=True)
+-        self.stress_process.start()
+-
+-    @on(Button.Pressed, "#stop_bnt")
+-    def stop_benchmark(self):
+-        self.process.terminate()
+-        self.timer.stop()
+-        self.timer.stop()
+-        self.exit()
+-
+-    def tick(self):
+-        self.completion += self.completion_percentage
+-        self.query_one("#bar", ProgressBar).update(progress=float(self.completion))
+-        self.current_temp = get_current_temp()
+-        self.query_one("#output", Label).update(f"Current temp: {self.current_temp:.2f}C | Completion: {self.completion:.1f}%")
+-
+-    def stress_task(self):
+-        self.process = subprocess.Popen(["stress-ng", "--cpu", "4", "--timeout", f"{self.stress_time}s"])
+-
+-
+-MyApp().run()
+\ No newline at end of file
+diff --git a/test3.py b/test3.py
+deleted file mode 100644
+index 7d719c0..0000000
+--- a/test3.py
++++ /dev/null
+@@ -1,90 +0,0 @@
+-from textual.app import App, ComposeResult
+-from textual.containers import Horizontal
+-from textual.widgets import Input, ProgressBar, Button, Label, Static
+-from textual import on
+-from getters.temperature import get_current_temp
+-from getters.clock import get_current_clock
+-import subprocess
+-import threading
+-from queue import Queue
+-
+-class TestApp1(App):
+-
+-    def __init__(self):
+-        super().__init__()
+-        self.current_screen = "config"
+-        self.results = None
+-
+-    def compose(self) -> ComposeResult:
+-
+-        if self.current_screen == "config":
+-            yield Static("Configuration screen")
+-            with Horizontal():
+-                yield Input(placeholder="Stress time", id="stress_time")
+-                yield Input(placeholder="Cores to use: ", id="cores_to_use")
+-                yield Button("Start test", id="start_test_button")
+-
+-        elif self.current_screen == "test":
+-            yield Static("Benchmark phase")
+-            yield ProgressBar(total=100, id="completion_bar")
+-            yield Label("...", id="output")
+-            yield Button("Stop benchmark", id="stop_bnt", disabled=False)
+-            self.completion_percentage = 100 / self.stress_time
+-            self.completion = 0
+-            self.timer = self.set_interval(1, self.tick)
+-            self.clock_history = []
+-            self.temp_history = []
+-            self.stress_process = threading.Thread(target=self.stress_task, daemon=True)
+-            self.stress_process.start()
+-
+-        elif self.current_screen == "result":
+-            yield Static("Benchmark done! Here's the results:")
+-            yield Static(f"Max temperature: {max(self.temp_history)} | Max clock: {max(self.clock_history)}")
+-            yield Button("Exit", id="exit_program")
+-
+-    @on(Button.Pressed, "#start_test_button")
+-    async def benchmark_screen(self) -> None:
+-        self.current_screen = "test"
+-        await self.recompose()
+-
+-    def on_input_submitted(self, event: Input.Submitted):
+-        if event.input.id == "stress_time":
+-            self.stress_time = int(event.value)
+-        elif event.input.id == "cores_to_use":
+-            self.cores_use = event.value
+-
+-    @on(Button.Pressed, "#stop_bnt")
+-    def stop_benchmark(self):
+-        self.process.terminate()
+-        self.timer.stop()
+-        self.timer.stop()
+-        self.exit()
+-
+-    @on(Button.Pressed, "#exit_program")
+-    def exit_program(self):
+-        self.exit()
+-
+-    async def tick(self):
+-        if self.completion >= 100:
+-            self.timer.stop()
+-            self.current_screen = "result"
+-            await self.recompose()
+-            return
+-        else:
+-            self.completion += self.completion_percentage
+-            self.query_one("#completion_bar", ProgressBar).update(progress=float(self.completion))
+-            self.current_temp = get_current_temp()
+-            self.current_clock = get_current_clock()
+-            self.temp_history.append(self.current_temp)
+-            self.clock_history.append(self.current_clock)
+-            self.query_one("#output", Label).update(f"Current temp: {self.current_temp:.2f}C | Completion: {self.completion:.1f}%")
+-
+-    def stress_task(self):
+-        self.process = subprocess.Popen(["stress-ng", "--cpu", self.cores_use, "--timeout", f"{self.stress_time}s"])
+-
+-    
+-    def on_mount(self) -> None:
+-        self.query_one("#stress_time", Input).styles.width = 20
+-        self.query_one("#cores_to_use", Input).styles.width = 20
+-
+-TestApp1().run()
+\ No newline at end of file
+diff --git a/test4.py b/test4.py
+deleted file mode 100644
+index 1a35396..0000000
+--- a/test4.py
++++ /dev/null
+@@ -1,96 +0,0 @@
+-from textual.app import App, ComposeResult
+-from textual.containers import Horizontal
+-from textual.widgets import Input, ProgressBar, Button, Label, Static
+-from textual import on
+-from textual.screen import Screen
+-from getters.temperature import get_current_temp
+-from getters.clock import get_current_clock
+-import subprocess
+-import threading
+-from queue import Queue
+-
+-
+-
+-class ConfigScreen(Screen):
+-
+-    def compose(self) -> ComposeResult:
+-
+-        yield Static("Configuration screen")
+-        with Horizontal():
+-            yield Input(placeholder="Stress time", id="stress_time")
+-            yield Input(placeholder="Cores to use: ", id="cores_to_use")
+-            yield Button("Start test", id="start_test_button")
+-
+-    @on(Button.Pressed, "#start_test_button")
+-    def start_benchmark(self) -> None:
+-
+-        self.cores_use = self.query_one("#cores_to_use", Input).value
+-        self.stress_time = self.query_one("#stress_time", Input).value 
+-
+-        self.app.switch_screen(TestScreen(self.stress_time, self.cores_use))
+-    
+-    def on_mount(self) -> None:
+-        self.query_one("#stress_time", Input).styles.width = 20
+-        self.query_one("#cores_to_use", Input).styles.width = 20
+-
+-class TestScreen(Screen):
+-
+-    def __init__(self, stress_time, cores):
+-        super().__init__()
+-        self.stress_time = int(stress_time)
+-        self.cpu_cores = cores
+-        self.completion_percentage = 100 / self.stress_time
+-        self.completion = 0.0
+-        self.clock_history = []
+-        self.temp_history = []
+-
+-    def compose(self) -> ComposeResult:
+-
+-            yield Static("Benchmark phase")
+-            yield ProgressBar(total=100, id="completion_bar")
+-            yield Label("...", id="output")
+-            yield Button("Stop benchmark", id="stop_bnt", disabled=False)
+-            
+-    def on_mount(self):
+-        self.timer = self.set_interval(1, self.tick)
+-        self.stress_process = threading.Thread(target=self.stress_task, daemon=True)
+-        self.stress_process.start()
+-
+-    def stress_task(self):
+-        self.process = subprocess.Popen(["stress-ng", "--cpu", self.cpu_cores, "--timeout", f"{self.stress_time}s"], stdout=subprocess.DEVNULL,
+-    stderr=subprocess.DEVNULL)
+-
+-    async def tick(self):
+-        if self.completion >= 100:
+-            self.timer.stop()
+-            self.app.switch_screen(ResultScreen(self.temp_history, self.clock_history))
+-        else:
+-            self.completion += self.completion_percentage
+-            self.query_one("#completion_bar", ProgressBar).update(progress=float(self.completion))
+-            self.current_temp = get_current_temp()
+-            self.current_clock = get_current_clock()
+-            self.temp_history.append(self.current_temp)
+-            self.clock_history.append(self.current_clock)
+-            self.query_one("#output", Label).update(f"Current temp: {self.current_temp:.2f}C | Completion: {self.completion:.1f}%")
+-
+-class ResultScreen(Screen):
+-
+-    def __init__(self, temp_history, clock_history):
+-        super().__init__()
+-        self.temp_history = temp_history
+-        self.clock_history = clock_history
+-
+-    def compose(self) -> ComposeResult:
+-        yield Static("Benchmark done! Here's the results:")
+-        yield Static(f"Max temperature: {max(self.temp_history)} | Max clock: {max(self.clock_history)}")
+-        yield Button("Exit", id="exit_program")
+-
+-    @on(Button.Pressed, "#exit_program")
+-    def exitProgram(self):
+-        self.app.exit()
+-
+-class TestApp1(App): 
+-    def on_mount(self):
+-        self.push_screen(ConfigScreen())  
+-
+-TestApp1().run()
+\ No newline at end of file
+diff --git a/testers/cpu_thermal.py b/testers/cpu_thermal.py
+deleted file mode 100644
+index 38d3af7..0000000
+--- a/testers/cpu_thermal.py
++++ /dev/null
+@@ -1,58 +0,0 @@
+-from getters.temperature import get_temp_history
+-from getters.clock import get_clock_history
+-import logging
+-import subprocess
+-import threading
+-from queue import Queue
+-from rich.console import Console
+-console = Console()
+-
+-th_logger = logging.getLogger("TH")
+-
+-def stress_task(stress_time):
+-    th_logger.debug("Starting stress test")
+-    subprocess.run(["stress-ng", "--cpu", "4", "--timeout", f"{stress_time}s"])
+-    th_logger.debug("Finished stress test")
+-
+-def temp_getter(stress_time):
+-    th_logger.debug("Starting temperature monitoring")
+-    temp_history = get_temp_history(times=stress_time)
+-    th_logger.debug("Finished temperature monitoring")
+-    temp_results.put(temp_history)
+-
+-def clock_getter(stress_time):
+-    th_logger.debug("Starting clock monitoring")
+-    clock_history = get_clock_history(times=stress_time)
+-    th_logger.debug("Finished clock monitoring")
+-    clock_results.put(clock_history)
+-
+-def start_test(stress_time=120):
+-
+-    with console.status(f"CPU stress test in progress. This will take: {stress_time/60} Minutes."):
+-        global clock_results
+-        global temp_results
+-
+-        clock_results = Queue()
+-        temp_results = Queue()
+-
+-        # start background thread
+-        temp_process = threading.Thread(target=temp_getter, daemon=True, args=(stress_time,))
+-        clock_process = threading.Thread(target=clock_getter, daemon=True, args=(stress_time,))
+-        temp_process.start()
+-        clock_process.start()
+-
+-        # run main blocking task
+-        stress_task(stress_time)
+-
+-        # stop background thread and wait
+-        th_logger.debug("Joining other processes")
+-        temp_process.join()
+-        clock_process.join()
+-
+-        th_logger.debug("Getting test results")
+-        temp_history = temp_results.get()
+-        clock_history = clock_results.get()
+-
+-        temp_average = sum(temp_history) / len(temp_history)
+-        clock_average = sum(clock_history) / len(clock_history)
+-        print(f"Average temperature: {temp_average:.2f}C | Average clock: {clock_average:.2f}GhZ")
+\ No newline at end of file

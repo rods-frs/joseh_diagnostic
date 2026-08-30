@@ -3,9 +3,9 @@ import logging
 def configure_logging():
     global main_logger, temp_logger, clock_logger, th_tester_logger
 
-    universal_tormatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s",datefmt="%Y-%m-%d %H:%M:%S")
+    universal_formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s",datefmt="%Y-%m-%d %H:%M:%S")
     universal_handler = logging.StreamHandler()
-    universal_handler.setFormatter(universal_tormatter)
+    universal_handler.setFormatter(universal_formatter)
 
     main_logger = logging.getLogger("MAIN")
     main_logger.setLevel(logging.INFO)
@@ -26,7 +26,13 @@ def configure_logging():
     clock_logger.addHandler(universal_handler)
     clock_logger.propagate = False
 
-    th_tester_logger = logging.getLogger("TH")
+    th_screen_logger = logging.getLogger("thScreen")
+    th_screen_logger.setLevel(logging.INFO)
+    th_screen_logger.addHandler(logging.FileHandler("core/logs/thscreen.log"))
+    th_screen_logger.addHandler(universal_handler)
+    th_screen_logger.propagate = False
+
+    th_tester_logger = logging.getLogger("thTester")
     th_tester_logger.setLevel(logging.INFO)
     th_tester_logger.addHandler(logging.FileHandler("core/logs/thtester.log"))
     th_tester_logger.addHandler(universal_handler)
