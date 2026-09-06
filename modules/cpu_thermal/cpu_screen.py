@@ -5,9 +5,33 @@ from textual import on
 from textual.screen import Screen
 import logging
 from modules.cpu_thermal.cpu_tester import cpuTester
+import psutil
 
 tester_logger = logging.getLogger("thScreen")
 
+class StartScreen(Screen):
+
+    def compose(self) -> ComposeResult:
+
+        yield Header()
+        yield Static("CPU Stress test to check if your CPU is experiencing an thermal throttle event.")
+        with Horizontal():
+            yield Button("Start test", id="start_test_button")
+            yield Button("Custom test", id="custom_test_button")
+            yield Button("Go back", id="go_back_button")
+
+    @on(Button.Pressed, "#start_test_button")
+    def start_benchmark(self):
+        logical_cores = psutil.cpu_count(logical=True)
+        self.app.switch_screen(TestScreen(240, logical_cores))
+
+    @on(Button.Pressed, "#custom_test_button")
+    def custom_test(self):
+        self.app.push_screen(ConfigScreen())
+
+    @on(Button.Pressed, "#go_back_button")
+    def go_back(self):
+        self.app.pop_screen()
 
 class ConfigScreen(Screen):
 
@@ -39,7 +63,7 @@ class ConfigScreen(Screen):
     
     def on_mount(self) -> None:
         self.title = "CPU Thermal Throttle test"
-        self.sub_title = "Test configuration"
+        self.sub_title = "Custom test configuration"
         self.query_one("#stress_time", Input).styles.width = 20
         self.query_one("#cores_to_use", Input).styles.width = 20
 
@@ -88,12 +112,15 @@ class ResultScreen(Screen):
     def __init__(self, cpu_tester):
         super().__init__()
         self.temp_history, self.clock_history = cpu_tester.return_benchmark_history()
+        self.thermal_throttle_detected = cpu_tester.check_for_thermal_throttle()
 
     def compose(self) -> ComposeResult:
         tester_logger.debug("Composing result screen...")
         yield Header()
         yield Static("Benchmark done! Here's the results:")
         yield Static(f"Max temperature: {max(self.temp_history)}C | Max clock: {max(self.clock_history):.2f} Ghz")
+        if self.thermal_throttle_detected:
+            yield Static("A thermal throttle event was detected during the test.")
         yield Button("Exit", id="exit_program")
 
     @on(Button.Pressed, "#exit_program")

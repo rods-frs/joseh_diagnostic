@@ -3,6 +3,7 @@ import threading
 import logging
 from common.cpu_temp import get_current_temp
 from common.cpu_clock import get_current_clock
+import psutil
 
 tester_logger = logging.getLogger("thTester")
 
@@ -37,3 +38,18 @@ class cpuTester:
 
     def return_benchmark_history(self):
         return self.temp_history, self.clock_history
+
+    def check_for_thermal_throttle(self):
+        idx = 0
+        self.clock_boost = max(self.clock_history) - 0.5
+        for temp in self.temp_history:
+            if temp >= 95:
+                if len(self.temp_history) - idx >= 11:
+                    future_idx = idx + 11
+                else:
+                    future_idx = (len(self.temp_history) - idx) + idx
+                temp_checker = sum(value >= 95 for value in self.temp_history[idx:future_idx]) >= 7
+                clock_checker = sum(value <= self.clock_boost for value in self.clock_history[idx:future_idx]) >= 7
+                if temp_checker and clock_checker: return True
+            idx += 1
+        return False

@@ -3,7 +3,7 @@ from textual.containers import Horizontal
 from textual.widgets import Button, Static, Header
 from textual import on
 from textual.screen import Screen
-from modules.cpu_thermal.cpu_screen import ConfigScreen
+from modules.cpu_thermal.cpu_screen import StartScreen
 
 class MainScreen(Screen):
 
@@ -19,4 +19,4 @@ class MainScreen(Screen):
 
     @on(Button.Pressed, "#cpu_test_button")
     def start_cpu_thermal_module(self):
-        self.app.push_screen(ConfigScreen())
+        self.app.push_screen(StartScreen())
