@@ -6,6 +6,7 @@ from textual.screen import Screen
 import logging
 from modules.cpu_thermal.cpu_tester import cpuTester
 import psutil
+from textual_plotext import PlotextPlot
 
 tester_logger = logging.getLogger("thScreen")
 
@@ -119,14 +120,46 @@ class ResultScreen(Screen):
         yield Header()
         yield Static("Benchmark done! Here's the results:")
         yield Static(f"Max temperature: {max(self.temp_history)}C | Max clock: {max(self.clock_history):.2f} Ghz")
-        if self.thermal_throttle_detected:
-            yield Static("A thermal throttle event was detected during the test.")
-        yield Button("Exit", id="exit_program")
+        yield Static(f"Thermal throttle status: {"Not detected" if not self.thermal_throttle_detected else "Detected"}")
+        with Horizontal():
+            yield Button("See charts", id="chart_button")
+            yield Button("Exit", id="exit_program")
 
     @on(Button.Pressed, "#exit_program")
     def exitProgram(self):
         tester_logger.info("Exiting program...")
         self.app.exit()
 
+    @on(Button.Pressed, "#chart_button")
+    def seeChart(self):
+        self.app.push_screen(ChartScreen(self.clock_history, self.temp_history))
+
     def on_mount(self) -> None:
         self.sub_title = "Test results"
+
+class ChartScreen(Screen):
+
+    def __init__(self, clock_history, temp_history):
+        super().__init__()
+        self.clock_history = clock_history
+        self.temp_history = temp_history
+        self.temp_time = list(range(len(self.temp_history)))
+        self.clock_time = list(range(len(self.clock_history)))
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        yield PlotextPlot(id="temp_plot")
+        yield PlotextPlot(id="clock_plot")
+        yield Button("Go back", id="go_back_button")
+
+    def on_mount(self):
+        temp_plt = self.query_one("#temp_plot",PlotextPlot).plt
+        temp_plt.plot(self.temp_time, self.temp_history)
+        temp_plt.title("Temperature chart")
+        clock_plt = self.query_one("#clock_plot", PlotextPlot).plt
+        clock_plt.plot(self.clock_time, self.clock_history)
+        clock_plt.title("Clock chart")
+
+    @on(Button.Pressed, "#go_back_button")
+    def goBack(self):
+        self.app.pop_screen()
