@@ -1,0 +1,2 @@
+class JosehError(Exception):
+    pass

@@ -1,7 +1,7 @@
 import logging
 
 def configure_logging():
-    global main_logger, temp_logger, clock_logger, th_tester_logger
+    global main_logger, temp_logger, clock_logger, th_tester_logger, cf_tester_logger
 
     universal_formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s",datefmt="%Y-%m-%d %H:%M:%S")
     universal_handler = logging.StreamHandler()
@@ -38,8 +38,16 @@ def configure_logging():
     th_tester_logger.addHandler(universal_handler)
     th_tester_logger.propagate = False
 
+    cf_tester_logger = logging.getLogger("cfTester")
+    cf_tester_logger.setLevel(logging.INFO)
+    cf_tester_logger.addHandler(logging.FileHandler("core/logs/cftester.log"))
+    cf_tester_logger.addHandler(universal_handler)
+    cf_tester_logger.propagate = False
+
+
 def debug_mode():
     main_logger.setLevel(logging.DEBUG)
     temp_logger.setLevel(logging.DEBUG)
     clock_logger.setLevel(logging.DEBUG)
     th_tester_logger.setLevel(logging.DEBUG)
+    cf_tester_logger.setLevel(logging.DEBUG)
